@@ -1,0 +1,58 @@
+name: Build e Release
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Extrair zip
+        run: |
+          ZIP=$(find . -name '*.zip' -not -path './.git/*' | head -n 1)
+          if [ -n "$ZIP" ]; then
+            unzip -o "$ZIP" -x '.github/*'
+          fi
+          if [ ! -f build.gradle ]; then
+            FOUND=$(find . -name build.gradle | head -n 1)
+            if [ -z "$FOUND" ]; then
+              echo "::error::Envie o SimpleCodStreaks.zip para o repositorio"
+              exit 1
+            fi
+            cp -r "$(dirname "$FOUND")"/. .
+          fi
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '8.8'
+
+      - run: gradle build --no-daemon --stacktrace
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: simplecodstreaks
+          path: build/libs/*.jar
+
+      - name: Publicar no Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v1.0.${{ github.run_number }}"
+          gh release create "$TAG" build/libs/*.jar \
+            --repo "${{ github.repository }}" \
+            --target "${{ github.sha }}" \
+            --title "SimpleCodStreaks $TAG" \
+            --notes "Minecraft 1.20.1 - Forge 47.3.0+" \
+            --latest
